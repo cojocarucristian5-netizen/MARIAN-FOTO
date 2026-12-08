@@ -76,6 +76,18 @@
         }
     
         #printArea { display: none; }
+        body.guest header button,
+        body.guest main > aside,
+        body.guest footer,
+        body.guest #cameraSection > *:not(:first-child):not(:has(#captureBtn)),
+        body.guest #captureBtn ~ *,
+        body.guest div:has(> .timer-btn),
+        body.guest #mirrorBtn, body.guest #switchCameraBtn,
+        body.guest #guestBtn, body.guest #doneClose { display: none !important; }
+        body.guest main { display: flex; flex-direction: column; justify-content: center; }
+        body.guest #cameraSection { width: 100%; max-width: 48rem; margin: 0 auto; }
+        body.guest div:has(> #captureBtn) { justify-content: center; }
+        h1 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         @media print {
             @page { size: 100mm 148mm; margin: 0; }
             html, body { margin: 0; padding: 0; background: #fff !important; min-height: 0 !important; display: block !important; }
@@ -252,10 +264,12 @@
                 <!-- Selector Mod (1 Poză / Bandă 3 / Bandă 4) -->
                 <div class="flex items-center gap-1.5 bg-zinc-950 p-1.5 rounded-2xl border border-zinc-800/80 w-full sm:w-auto justify-center">
                     <button data-layout="1" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">1 Poză lată</button>
+                    <button data-layout="2" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">Bandă 2</button>
                     <button data-layout="3" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">Bandă 3</button>
                     <button data-layout="4" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">Bandă 4</button>
                 </div>
             </div>
+            <button id="guestBtn" class="w-full py-4 rounded-2xl bg-pink-600 text-white font-extrabold text-base">🎉 Pornește modul invitați</button>
             <button id="printBtn" disabled class="w-full px-4 py-4 rounded-2xl bg-white text-zinc-900 disabled:opacity-40 disabled:pointer-events-none font-extrabold text-base active:scale-95 transition">🖨️ Printează</button>
         </section>
 
@@ -1189,6 +1203,43 @@
             const frame = load('frame');
             const btn = frame && document.querySelector(`[data-frame="${frame}"]`);
             if (btn) btn.click();
+        });
+    </script>
+    <script>
+        // Mod invitați: rămân doar camera și declanșatorul. Ieșire: ții apăsat 3 secunde pe titlu.
+        window.addEventListener('load', () => {
+            const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+            const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const filters = () => [...document.querySelectorAll('#filtersContainer button')];
+
+            // Setările alese rămân și dacă aplicația se redeschide
+            ['layout', 'timer'].forEach(key => {
+                const old = load(key);
+                document.querySelectorAll(`.${key}-btn`).forEach(b => {
+                    b.addEventListener('click', () => save(key, b.dataset[key]));
+                });
+                if (old !== null) document.querySelector(`[data-${key}="${old}"]`)?.click();
+            });
+            const f = load('filter');
+            if (f !== null) filters()[f]?.click();
+            document.getElementById('filtersContainer').addEventListener('click', e => {
+                const i = filters().indexOf(e.target.closest('button'));
+                if (i >= 0) save('filter', i);
+            }, true);
+
+            const setGuest = on => {
+                document.body.classList.toggle('guest', on);
+                save('guest', on ? '1' : '0');
+                window.scrollTo(0, 0);
+            };
+            document.getElementById('guestBtn').onclick = () => setGuest(true);
+            const title = document.querySelector('h1');
+            let hold;
+            title.addEventListener('pointerdown', () => hold = setTimeout(() => setGuest(false), 3000));
+            ['pointerup', 'pointerleave', 'pointercancel'].forEach(n =>
+                title.addEventListener(n, () => clearTimeout(hold)));
+            title.addEventListener('contextmenu', e => e.preventDefault());
+            if (load('guest') === '1') setGuest(true);
         });
     </script>
     <div id="printArea"><img id="printImage" alt=""></div>
