@@ -251,7 +251,7 @@
 
                 <!-- Selector Mod (1 Poză / Bandă 3 / Bandă 4) -->
                 <div class="flex items-center gap-1.5 bg-zinc-950 p-1.5 rounded-2xl border border-zinc-800/80 w-full sm:w-auto justify-center">
-                    <button data-layout="1" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">1 Poză</button>
+                    <button data-layout="1" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">1 Poză lată</button>
                     <button data-layout="3" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">Bandă 3</button>
                     <button data-layout="4" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">Bandă 4</button>
                 </div>
@@ -677,7 +677,7 @@
          */
         function captureSingleFrame() {
             const frameCanvas = document.createElement('canvas');
-            const targetW = 800;
+            const targetW = state.layoutCount === 1 ? 1106 : 800;
             const targetH = 600;
             frameCanvas.width = targetW;
             frameCanvas.height = targetH;
@@ -835,8 +835,10 @@
             const theme = FRAME_THEMES[state.frameTheme] || FRAME_THEMES.white;
             const count = state.layoutCount;
 
-            const photoW = 640;
-            const photoH = 480;
+            const wide = count === 1; // 1 Poză = carte poștală orizontală 15x10
+            const photoW = wide ? 828 : 640;
+            const photoH = wide ? 449 : 480;
+            videoEl.parentElement.style.aspectRatio = wide ? '828 / 449' : '';
             const padding = 36;
             const gap = 24;
             const footerH = 115;
@@ -846,6 +848,11 @@
 
             outputCanvas.width = canvasW;
             outputCanvas.height = canvasH;
+            if (wide) {
+                outputCanvas.width = canvasW * 2;
+                outputCanvas.height = canvasH * 2;
+                outputCtx.setTransform(2, 0, 0, 2, 0, 0);
+            }
 
             // 1. Fundal ramă
             outputCtx.fillStyle = theme.bg;
@@ -867,7 +874,10 @@
                 const y = padding + i * (photoH + gap);
 
                 if (state.capturedShots[i]) {
-                    outputCtx.drawImage(state.capturedShots[i], x, y, photoW, photoH);
+                    const shot = state.capturedShots[i];
+                    const r = photoW / photoH;
+                    const sw = Math.min(shot.width, shot.height * r), sh = sw / r;
+                    outputCtx.drawImage(shot, (shot.width - sw) / 2, (shot.height - sh) / 2, sw, sh, x, y, photoW, photoH);
                 } else {
                     // Slot gol de previzualizare
                     outputCtx.fillStyle = state.frameTheme === 'black' ? '#1f1f23' : 'rgba(0,0,0,0.06)';
@@ -1197,6 +1207,13 @@
             const ctx = sheet.getContext('2d');
             ctx.fillStyle = '#fff';
             ctx.fillRect(0, 0, 1200, 1800);
+            if (outputCanvas.width > outputCanvas.height) {
+                // Poza orizontală umple toată foaia, rotită cu 90 de grade
+                ctx.translate(1200, 0);
+                ctx.rotate(Math.PI / 2);
+                ctx.drawImage(outputCanvas, 0, 0, 1800, 1200);
+                return sheet.toDataURL('image/jpeg', 0.95);
+            }
             const copies = state.layoutCount > 1 ? 2 : 1;
             const slotW = 1200 / copies;
             const k = Math.min((slotW - 40) / outputCanvas.width, 1720 / outputCanvas.height);
