@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Photobooth Studio RO - Cabină Foto Digitală</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#09090b">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Photobooth">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonturi Google: Plus Jakarta Sans & Caveat pentru textul de pe poze -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js pentru efecte sonore sintetizate (declanșator cameră & bip numărătoare) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #09090b;
+            color: #fafafa;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .font-handwriting {
+            font-family: 'Caveat', cursive;
+        }
+
+        /* Animație Flash Cameră */
+        @keyframes cameraFlash {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+        .animate-flash {
+            animation: cameraFlash 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Animație Puls Numărătoare Inversă */
+        @keyframes popCount {
+            0% { transform: scale(0.5); opacity: 0; }
+            40% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-count {
+            animation: popCount 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* Ascundere scrollbar pentru lista de filtre/galerie pe mobil */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Aspect oglindit pentru video */
+        .mirrored {
+            transform: scaleX(-1);
+        }
+
+        /* Stil buton declanșator foto */
+        .shutter-btn {
+            box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.2), 0 10px 25px -5px rgba(236, 72, 153, 0.5);
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .shutter-btn:active {
+            transform: scale(0.92);
+        }
+    
+        #printArea { display: none; }
+        @media print {
+            @page { size: 100mm 148mm; margin: 0; }
+            html, body { margin: 0; padding: 0; background: #fff !important; min-height: 0 !important; display: block !important; }
+            body > *:not(#printArea) { display: none !important; }
+            #printArea { display: block; }
+            #printArea img { display: block; width: 100%; max-height: 147mm; object-fit: contain; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-gradient-to-b from-zinc-950 via-zinc-900 to-zinc-950 selection:bg-pink-500 selection:text-white">
+
+    <!-- Flash Overlay Alb -->
+    <div id="flashOverlay" class="fixed inset-0 bg-white pointer-events-none opacity-0 z-50"></div>
+
+    <!-- Banner Notificare / Toast Custom (înlocuiește alert()) -->
+    <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-zinc-800/95 border border-zinc-700 text-sm font-medium text-white shadow-2xl backdrop-blur-md transition-all duration-300 opacity-0 -translate-y-4 pointer-events-none flex items-center gap-2.5">
+        <span id="toastIcon">✨</span>
+        <span id="toastText">Mesaj notificare</span>
+    </div>
+
+    <!-- Header Aplicație -->
+    <header class="w-full max-w-6xl mx-auto px-4 pt-4 pb-2 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-500 via-purple-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-pink-500/20">
+                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-pink-100 to-purple-200 bg-clip-text text-transparent">
+                    Photobooth Studio
+                </h1>
+                <p class="text-[11px] text-zinc-400 font-medium -mt-0.5">Cabină Foto Digitală</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Buton Sunet -->
+            <button id="soundToggleBtn" title="Sunet declanșator" class="p-2.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 border border-zinc-700/60 text-zinc-200 transition active:scale-95">
+                <svg id="soundOnIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                </svg>
+                <svg id="soundOffIcon" class="w-5 h-5 hidden text-zinc-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                </svg>
+            </button>
+
+            <!-- Buton Galerie Sesiune -->
+            <button id="openGalleryBtn" class="px-3.5 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 border border-zinc-700/60 text-xs sm:text-sm font-semibold text-zinc-100 flex items-center gap-2 transition active:scale-95">
+                <svg class="w-4 h-4 text-pink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span>Galerie</span>
+                <span id="galleryCountBadge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-pink-500 text-white font-bold">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Conținut Principal -->
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-3 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Coloana Stângă / Principală: Vizor Cameră & Controale Captură -->
+        <section id="cameraSection" class="lg:col-span-7 flex flex-col gap-4">
+            
+            <!-- Container Vizor Video -->
+            <div class="relative w-full aspect-[4/3] sm:aspect-[16/11] bg-zinc-900 rounded-3xl overflow-hidden border-2 border-zinc-800/90 shadow-2xl flex items-center justify-center group">
+                
+                <!-- Element Video Live -->
+                <video id="videoElement" autoplay playsinline muted class="w-full h-full object-cover mirrored transition-all duration-200"></video>
+                
+                <!-- Canvas Simulare Cameră (Fallback dacă nu există cameră sau permisiunea e blocată) -->
+                <canvas id="simulatedCameraCanvas" class="w-full h-full object-cover hidden"></canvas>
+
+                <!-- Overlay Sticker Live în previzualizare -->
+                <div id="liveStickerOverlay" class="absolute inset-0 pointer-events-none flex items-start justify-between p-4 sm:p-6">
+                    <span id="stickerTopLeft" class="text-4xl sm:text-5xl drop-shadow-lg transition-transform duration-300"></span>
+                    <span id="stickerTopRight" class="text-4xl sm:text-5xl drop-shadow-lg transition-transform duration-300"></span>
+                </div>
+
+                <!-- Badge Mod Simulat (apare doar dacă nu e conectată o cameră reală) -->
+                <div id="demoModeBadge" class="hidden absolute top-3 left-3 px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/40 backdrop-blur-md text-amber-200 text-xs font-semibold flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                    <span>Mod Demo (Cameră simulată)</span>
+                </div>
+
+                <!-- Indicator Progres Bandă Foto (ex: Poza 1 / 3) -->
+                <div id="burstProgressBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-pink-600/90 backdrop-blur-md text-white text-xs sm:text-sm font-bold shadow-lg">
+                    Poza <span id="currentShotNum">1</span> din <span id="totalShotNum">3</span>
+                </div>
+
+                <!-- Butoane Rapide pe Vizor (Oglindire & Schimbare Cameră) -->
+                <div class="absolute top-3 right-3 flex items-center gap-2 z-10">
+                    <button id="mirrorBtn" title="Oglindire cameră" class="p-2.5 rounded-2xl bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-white transition active:scale-95 flex items-center gap-1.5 text-xs font-medium">
+                        <svg class="w-4 h-4 text-pink-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                        </svg>
+                        <span class="hidden sm:inline">Oglindire</span>
+                    </button>
+
+                    <button id="switchCameraBtn" title="Schimbă camera (Față / Spate)" class="p-2.5 rounded-2xl bg-black/50 hover:bg-black/70 backdrop-blur-md border border-white/15 text-white transition active:scale-95 flex items-center gap-1.5 text-xs font-medium">
+                        <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span class="hidden sm:inline">Schimbă</span>
+                    </button>
+                </div>
+
+                <!-- Overlay Numărătoare Inversă Mare -->
+                <div id="countdownOverlay" class="hidden absolute inset-0 bg-black/35 backdrop-blur-[2px] flex items-center justify-center z-20">
+                    <span id="countdownNumber" class="text-8xl sm:text-9xl font-black text-white drop-shadow-[0_6px_24px_rgba(236,72,153,0.85)]">3</span>
+                </div>
+
+                <!-- Mesaj Permisiune Cameră (dacă utilizatorul nu a acordat acces încă) -->
+                <div id="permissionPrompt" class="hidden absolute inset-0 bg-zinc-900/95 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-30">
+                    <div class="w-16 h-16 rounded-3xl bg-pink-500/15 border border-pink-500/30 flex items-center justify-center mb-4 text-pink-400">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <h3 class="text-lg font-bold text-white mb-1">Camera nu este accesibilă</h3>
+                    <p id="permissionReason" class="text-sm text-zinc-400 max-w-md mb-5">
+                        Permite accesul la cameră din browser sau folosește modul interactiv demonstrativ pentru a testa cabina foto.
+                    </p>
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button id="retryCameraBtn" class="px-5 py-2.5 rounded-2xl bg-pink-600 hover:bg-pink-500 text-white font-semibold text-sm transition shadow-lg shadow-pink-600/25">
+                            Încearcă din nou camera
+                        </button>
+                        <button id="enableDemoBtn" class="px-5 py-2.5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 font-semibold text-sm transition">
+                            Continuă în Mod Demo
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bară Filtre Live -->
+            <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-3xl p-3.5 backdrop-blur-md">
+                <div class="flex items-center justify-between mb-2.5 px-1">
+                    <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Filtre Live</span>
+                    <span id="activeFilterLabel" class="text-xs font-semibold text-pink-400">Normal</span>
+                </div>
+                <div id="filtersContainer" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    <!-- Generate dinamic din JS -->
+                </div>
+            </div>
+
+            <!-- Bară Principală Declanșare Foto & Timer -->
+            <div class="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+                
+                <!-- Selector Temporizator -->
+                <div class="flex items-center gap-1.5 bg-zinc-950 p-1.5 rounded-2xl border border-zinc-800/80 w-full sm:w-auto justify-center">
+                    <span class="text-xs text-zinc-400 font-medium px-2 flex items-center gap-1">
+                        <svg class="w-4 h-4 text-zinc-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        Timp:
+                    </span>
+                    <button data-timer="0" class="timer-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">Instant</button>
+                    <button data-timer="3" class="timer-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">3s</button>
+                    <button data-timer="5" class="timer-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">5s</button>
+                </div>
+
+                <!-- Buton Central Declanșator -->
+                <button id="captureBtn" class="shutter-btn relative w-20 h-20 rounded-full bg-gradient-to-tr from-pink-500 via-rose-500 to-purple-600 p-1 flex items-center justify-center cursor-pointer group">
+                    <div class="w-full h-full rounded-full border-[3px] border-white flex items-center justify-center bg-white/10 group-hover:bg-white/20 transition">
+                        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </div>
+                </button>
+
+                <!-- Selector Mod (1 Poză / Bandă 3 / Bandă 4) -->
+                <div class="flex items-center gap-1.5 bg-zinc-950 p-1.5 rounded-2xl border border-zinc-800/80 w-full sm:w-auto justify-center">
+                    <button data-layout="1" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">1 Poză</button>
+                    <button data-layout="3" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-pink-600 text-white shadow">Bandă 3</button>
+                    <button data-layout="4" class="layout-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-zinc-800 text-zinc-300 hover:text-white">Bandă 4</button>
+                </div>
+            </div>
+            <button id="printBtn" disabled class="w-full px-4 py-4 rounded-2xl bg-white text-zinc-900 disabled:opacity-40 disabled:pointer-events-none font-extrabold text-base active:scale-95 transition">🖨️ Printează</button>
+        </section>
+
+        <!-- Coloana Dreaptă: Personalizare & Previzualizare Rezultat -->
+        <aside class="lg:col-span-5 flex flex-col gap-4">
+
+            <!-- Panou Personalizare Bandă Foto -->
+            <div class="bg-zinc-900/85 border border-zinc-800 rounded-3xl p-4 sm:p-5 flex flex-col gap-4 shadow-xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-sm font-extrabold uppercase tracking-wider text-zinc-200 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-pink-500"></span>
+                        Personalizare Bandă
+                    </h2>
+                    <span class="text-xs text-zinc-400">Actualizare live</span>
+                </div>
+
+                <!-- Culoare Ramă -->
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-400 mb-2">Culoare ramă</label>
+                    <div class="grid grid-cols-4 gap-2" id="frameColorsContainer">
+                        <button data-frame="wedding" class="frame-btn col-span-4 py-3 rounded-2xl border-2 border-zinc-800 bg-zinc-950/60 text-sm font-bold text-amber-200">💍 Nuntă</button>
+                        <button data-frame="white" class="frame-btn active-frame flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-pink-500 bg-zinc-800/70 transition">
+                            <span class="w-6 h-6 rounded-full bg-white border border-zinc-300 shadow-sm"></span>
+                            <span class="text-[11px] font-semibold text-zinc-200">Alb clasic</span>
+                        </button>
+                        <button data-frame="black" class="frame-btn flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 transition">
+                            <span class="w-6 h-6 rounded-full bg-zinc-950 border border-zinc-600 shadow-sm"></span>
+                            <span class="text-[11px] font-semibold text-zinc-300">Negru</span>
+                        </button>
+                        <button data-frame="pink" class="frame-btn flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 transition">
+                            <span class="w-6 h-6 rounded-full bg-pink-200 border border-pink-300 shadow-sm"></span>
+                            <span class="text-[11px] font-semibold text-zinc-300">Roz pastel</span>
+                        </button>
+                        <button data-frame="gold" class="frame-btn flex flex-col items-center gap-1.5 p-2 rounded-2xl border-2 border-zinc-800 bg-zinc-950/60 hover:border-zinc-700 transition">
+                            <span class="w-6 h-6 rounded-full bg-gradient-to-tr from-amber-500 to-yellow-300 border border-amber-200 shadow-sm"></span>
+                            <span class="text-[11px] font-semibold text-zinc-300">Auriu</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Accesorii / Stickere Haioase -->
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-400 mb-2">Accesorii & Stickere</label>
+                    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="stickersContainer">
+                        <!-- Generate dinamic din JS -->
+                    </div>
+                </div>
+
+                <!-- Text Personalizat Jos -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="captionInput" class="text-xs font-semibold text-zinc-400">Text pe fotografie</label>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-zinc-400 cursor-pointer">
+                            <input type="checkbox" id="showDateCheckbox" checked class="rounded accent-pink-500 w-3.5 h-3.5">
+                            <span>Include data</span>
+                        </label>
+                    </div>
+                    <input type="text" id="captionInput" maxlength="32" value="Petrecere 2026 ✨" placeholder="Ex: La mulți ani! / Nuntă 2026"
+                        class="w-full px-3.5 py-2.5 rounded-2xl bg-zinc-950 border border-zinc-800 focus:border-pink-500 focus:outline-none text-sm text-white placeholder-zinc-500 transition">
+                </div>
+            </div>
+
+            <!-- Zonă Previzualizare Rezultat Final -->
+            <div id="resultCard" class="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-4 sm:p-5 flex flex-col items-center gap-4 shadow-2xl">
+                <div class="w-full flex items-center justify-between">
+                    <h2 class="text-sm font-extrabold uppercase tracking-wider text-zinc-200">Previzualizare Bandă</h2>
+                    <span id="statusTag" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400">Gata de poză</span>
+                </div>
+
+                <!-- Canvas Rezultat Final -->
+                <div class="w-full flex justify-center bg-zinc-950/80 rounded-2xl p-4 border border-zinc-800/70 min-h-[260px] items-center relative overflow-hidden">
+                    <canvas id="outputCanvas" class="max-w-full max-h-[420px] w-auto h-auto rounded-lg shadow-2xl transition-all duration-300"></canvas>
+                </div>
+
+                <!-- Butoane Acțiune (Descarcă & Fă altă poză) -->
+                <div class="w-full grid grid-cols-2 gap-3">
+                    <button id="retakeBtn" disabled class="px-4 py-3 rounded-2xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:pointer-events-none text-zinc-100 font-bold text-sm flex items-center justify-center gap-2 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>Fă altă poză</span>
+                    </button>
+
+                    <button id="downloadBtn" disabled class="px-4 py-3 rounded-2xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 disabled:opacity-40 disabled:pointer-events-none text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-pink-600/25 transition active:scale-95">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        <span>Descarcă poza</span>
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+    </main>
+
+    <!-- Modal Galerie Sesiune -->
+    <div id="galleryModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-extrabold text-white">Galeria Sesiunii Tale</h3>
+                    <p class="text-xs text-zinc-400">Pozele realizate în această sesiune (salvate local în browser)</p>
+                </div>
+                <button id="closeGalleryBtn" class="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div id="galleryGrid" class="p-5 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 gap-4 flex-1">
+                <!-- Pozele din sesiune se generează aici -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Script Principal Aplicație Photobooth -->
+    <script>
+        /**
+         * Configurare și Stare Globală a Aplicației Photobooth
+         */
+        const state = {
+            stream: null,
+            facingMode: 'user', // 'user' (față) sau 'environment' (spate)
+            isMirrored: true,
+            isDemoMode: false,
+            soundEnabled: true,
+            activeFilter: 'normal',
+            timerSeconds: 3,
+            layoutCount: 3, // 1, 3 sau 4 poze
+            frameTheme: 'white',
+            activeSticker: 'none',
+            captionText: 'Petrecere 2026 ✨',
+            includeDate: true,
+            isCapturing: false,
+            capturedShots: [], // Array cu canvas-uri individuale capturate
+            sessionGallery: [] // Array cu dataURL-uri ale benzilor generate
+        };
+
+        // Definiții Filtre Vizuale (CSS filter compatibil atât cu <video>, cât și cu Canvas 2D)
+        const FILTERS = [
+            { id: 'normal', name: 'Normal', css: 'none', badge: '✨' },
+            { id: 'bw', name: 'Alb-Negru', css: 'grayscale(100%) contrast(115%)', badge: '🎬' },
+            { id: 'sepia', name: 'Sepia', css: 'sepia(85%) contrast(105%) brightness(102%)', badge: '📜' },
+            { id: 'retro', name: 'Retro / Vintage', css: 'sepia(35%) contrast(110%) brightness(105%) saturate(130%) hue-rotate(-10deg)', badge: '🎞️' },
+            { id: 'neon', name: 'Neon / Contrast', css: 'contrast(135%) saturate(165%) brightness(105%)', badge: '⚡' },
+            { id: 'warm', name: 'Cald', css: 'sepia(25%) saturate(140%) brightness(106%)', badge: '☀️' }
+        ];
+
+        // Definiții Stickere / Accesorii Haioase
+        const STICKERS = [
+            { id: 'wedding', label: 'Nuntă', topLeft: '💍', topRight: '💐' },
+            { id: 'none', label: 'Fără', topLeft: '', topRight: '' },
+            { id: 'party', label: 'Petrecere', topLeft: '🥳', topRight: '🎉' },
+            { id: 'cool', label: 'Cool', topLeft: '😎', topRight: '🔥' },
+            { id: 'love', label: 'Love', topLeft: '💖', topRight: '😍' },
+            { id: 'crown', label: 'VIP', topLeft: '👑', topRight: '✨' },
+            { id: 'disco', label: 'Disco', topLeft: '🪩', topRight: '🎶' }
+        ];
+
+        // Teme de culoare pentru rama benzii foto
+        const FRAME_THEMES = {
+            wedding: { bg: '#fbf7ef', text: '#6b5426', subtext: '#9a7b3a', border: '#c9a962' },
+            white: { bg: '#ffffff', text: '#18181b', subtext: '#71717a', border: '#e4e4e7' },
+            black: { bg: '#121215', text: '#fafafa', subtext: '#a1a1aa', border: '#27272a' },
+            pink:  { bg: '#fce7f3', text: '#831843', subtext: '#be185d', border: '#fbcfe8' },
+            gold:  { bg: '#fef3c7', text: '#78350f', subtext: '#b45309', border: '#fde68a' }
+        };
+
+        // Referințe Elemente DOM
+        const videoEl = document.getElementById('videoElement');
+        const simCanvas = document.getElementById('simulatedCameraCanvas');
+        const simCtx = simCanvas.getContext('2d');
+        const outputCanvas = document.getElementById('outputCanvas');
+        const outputCtx = outputCanvas.getContext('2d');
+        const flashOverlay = document.getElementById('flashOverlay');
+        const countdownOverlay = document.getElementById('countdownOverlay');
+        const countdownNumber = document.getElementById('countdownNumber');
+        const permissionPrompt = document.getElementById('permissionPrompt');
+        const demoModeBadge = document.getElementById('demoModeBadge');
+        const burstProgressBadge = document.getElementById('burstProgressBadge');
+
+        let demoAnimFrameId = null;
+
+        /**
+         * Afișează un mesaj temporar stilizat (înlocuitor modern pentru alert)
+         */
+        function showToast(text, icon = '✨') {
+            const banner = document.getElementById('toastBanner');
+            document.getElementById('toastText').textContent = text;
+            document.getElementById('toastIcon').textContent = icon;
+            banner.classList.remove('opacity-0', '-translate-y-4');
+            banner.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(banner._timeout);
+            banner._timeout = setTimeout(() => {
+                banner.classList.remove('opacity-100', 'translate-y-0');
+                banner.classList.add('opacity-0', '-translate-y-4');
+            }, 3000);
+        }
+
+        /**
+         * Sintetizator sunete cu Tone.js (fără fișiere externe)
+         */
+        function playSound(type) {
+            if (!state.soundEnabled || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                if (type === 'beep') {
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 }
+                    }).toDestination();
+                    synth.triggerAttackRelease('A5', '16n');
+                } else if (type === 'shutter') {
+                    // Sunet mecanic scurt de declanșator foto
+                    const noise = new Tone.NoiseSynth({
+                        noise: { type: 'white' },
+                        envelope: { attack: 0.005, decay: 0.08, sustain: 0 }
+                    }).toDestination();
+                    noise.triggerAttackRelease('16n');
+                }
+            } catch (e) {
+                // Ignorăm discret dacă browserul blochează audio
+            }
+        }
+
+        /**
+         * Inițializare Cameră Web / Telefon cu fallback automat
+         */
+        async function initCamera() {
+            permissionPrompt.classList.add('hidden');
+            stopDemoAnimation();
+
+            if (state.stream) {
+                state.stream.getTracks().forEach(track => track.stop());
+                state.stream = null;
+            }
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                activateDemoFallback('Browserul tău nu suportă accesul direct la cameră.');
+                return;
+            }
+
+            try {
+                const constraints = {
+                    video: {
+                        facingMode: state.facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 960 }
+                    },
+                    audio: false
+                };
+
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                state.stream = stream;
+                state.isDemoMode = false;
+
+                videoEl.srcObject = stream;
+                videoEl.classList.remove('hidden');
+                simCanvas.classList.add('hidden');
+                demoModeBadge.classList.add('hidden');
+
+                // Oglindire implicită doar pe camera frontală
+                state.isMirrored = (state.facingMode === 'user');
+                updateMirrorState();
+            } catch (err) {
+                console.warn('Eroare acces cameră:', err);
+                activateDemoFallback('Nu am putut accesa camera (permisiune refuzată sau lipsă cameră).');
+            }
+        }
+
+        /**
+         * Activează modul demonstrativ animat dacă camera nu e disponibilă
+         */
+        function activateDemoFallback(reason) {
+            state.isDemoMode = true;
+            videoEl.classList.add('hidden');
+            simCanvas.classList.remove('hidden');
+            demoModeBadge.classList.remove('hidden');
+            document.getElementById('permissionReason').textContent = reason;
+            // Afișăm scurt opțiunea, dar pornim imediat modul demo ca aplicația să fie 100% utilizabilă
+            startDemoAnimation();
+            showToast('Mod Demo activat — poți testa toate funcțiile!', '📸');
+        }
+
+        /**
+         * Animație interactivă pe Canvas pentru Modul Demo
+         */
+        function startDemoAnimation() {
+            simCanvas.width = 800;
+            simCanvas.height = 600;
+            let t = 0;
+
+            function drawDemoFrame() {
+                t += 0.03;
+                const w = simCanvas.width;
+                const h = simCanvas.height;
+
+                // Fundal gradient dinamic de petrecere
+                const grad = simCtx.createLinearGradient(0, 0, w, h);
+                grad.addColorStop(0, `hsl(${(t * 25) % 360}, 70%, 28%)`);
+                grad.addColorStop(0.5, `hsl(${(t * 25 + 60) % 360}, 75%, 22%)`);
+                grad.addColorStop(1, `hsl(${(t * 25 + 140) % 360}, 70%, 18%)`);
+                simCtx.fillStyle = grad;
+                simCtx.fillRect(0, 0, w, h);
+
+                // Lumini bokeh plutitoare
+                for (let i = 0; i < 12; i++) {
+                    const bx = (Math.sin(t * 0.7 + i * 1.3) * 0.4 + 0.5) * w;
+                    const by = (Math.cos(t * 0.5 + i * 1.7) * 0.4 + 0.5) * h;
+                    const radius = 35 + (i % 4) * 18;
+                    simCtx.beginPath();
+                    simCtx.arc(bx, by, radius, 0, Math.PI * 2);
+                    simCtx.fillStyle = `hsla(${(i * 45 + t * 40) % 360}, 85%, 65%, 0.16)`;
+                    simCtx.fill();
+                }
+
+                // Personaj central simpatic animat (avatar petrecere)
+                const cx = w / 2;
+                const cy = h / 2 + Math.sin(t * 2.5) * 8;
+
+                // Cerc avatar
+                simCtx.beginPath();
+                simCtx.arc(cx, cy, 105, 0, Math.PI * 2);
+                simCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+                simCtx.fill();
+                simCtx.lineWidth = 4;
+                simCtx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                simCtx.stroke();
+
+                // Emoji mare expresiv
+                simCtx.font = '120px sans-serif';
+                simCtx.textAlign = 'center';
+                simCtx.textBaseline = 'middle';
+                simCtx.fillText('🥳', cx, cy + 5);
+
+                // Text informativ jos
+                simCtx.font = '600 20px "Plus Jakarta Sans", sans-serif';
+                simCtx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                simCtx.fillText('Zâmbește! Mod Demonstrativ Activ', cx, h - 42);
+
+                demoAnimFrameId = requestAnimationFrame(drawDemoFrame);
+            }
+
+            drawDemoFrame();
+        }
+
+        function stopDemoAnimation() {
+            if (demoAnimFrameId) {
+                cancelAnimationFrame(demoAnimFrameId);
+                demoAnimFrameId = null;
+            }
+        }
+
+        /**
+         * Actualizează starea de oglindire a vizorului
+         */
+        function updateMirrorState() {
+            if (state.isMirrored) {
+                videoEl.classList.add('mirrored');
+                simCanvas.classList.add('mirrored');
+            } else {
+                videoEl.classList.remove('mirrored');
+                simCanvas.classList.remove('mirrored');
+            }
+        }
+
+        /**
+         * Aplică filtrul selectat atât pe vizorul live, cât și pe UI
+         */
+        function applyFilter(filterId) {
+            state.activeFilter = filterId;
+            const filterObj = FILTERS.find(f => f.id === filterId) || FILTERS[0];
+
+            videoEl.style.filter = filterObj.css;
+            simCanvas.style.filter = filterObj.css;
+            document.getElementById('activeFilterLabel').textContent = filterObj.name;
+
+            // Actualizare stil butoane filtre
+            document.querySelectorAll('.filter-pill').forEach(btn => {
+                if (btn.dataset.filter === filterId) {
+                    btn.classList.remove('bg-zinc-800/80', 'text-zinc-300', 'border-zinc-700/60');
+                    btn.classList.add('bg-pink-600', 'text-white', 'border-pink-400', 'shadow-lg', 'shadow-pink-600/25');
+                } else {
+                    btn.classList.add('bg-zinc-800/80', 'text-zinc-300', 'border-zinc-700/60');
+                    btn.classList.remove('bg-pink-600', 'text-white', 'border-pink-400', 'shadow-lg', 'shadow-pink-600/25');
+                }
+            });
+        }
+
+        /**
+         * Aplică stickerele selectate peste previzualizarea live
+         */
+        function applySticker(stickerId) {
+            state.activeSticker = stickerId;
+            const sticker = STICKERS.find(s => s.id === stickerId) || STICKERS[0];
+
+            document.getElementById('stickerTopLeft').textContent = sticker.topLeft;
+            document.getElementById('stickerTopRight').textContent = sticker.topRight;
+
+            document.querySelectorAll('.sticker-pill').forEach(btn => {
+                if (btn.dataset.sticker === stickerId) {
+                    btn.classList.remove('bg-zinc-950/70', 'border-zinc-800', 'text-zinc-300');
+                    btn.classList.add('bg-pink-600/25', 'border-pink-500', 'text-white');
+                } else {
+                    btn.classList.add('bg-zinc-950/70', 'border-zinc-800', 'text-zinc-300');
+                    btn.classList.remove('bg-pink-600/25', 'border-pink-500', 'text-white');
+                }
+            });
+
+            // Re-randăm banda dacă avem deja poze făcute
+            renderPhotoboothStrip();
+        }
+
+        /**
+         * Captură a unui singur cadru din video (sau modul demo) cu filtrul și oglindirea aplicate
+         */
+        function captureSingleFrame() {
+            const frameCanvas = document.createElement('canvas');
+            const targetW = 800;
+            const targetH = 600;
+            frameCanvas.width = targetW;
+            frameCanvas.height = targetH;
+            const ctx = frameCanvas.getContext('2d');
+
+            const filterObj = FILTERS.find(f => f.id === state.activeFilter) || FILTERS[0];
+            ctx.filter = filterObj.css;
+
+            ctx.save();
+            if (state.isMirrored) {
+                ctx.translate(targetW, 0);
+                ctx.scale(-1, 1);
+            }
+
+            if (state.isDemoMode) {
+                ctx.drawImage(simCanvas, 0, 0, targetW, targetH);
+            } else {
+                // Calculăm decupajul proporțional (object-cover) pentru a evita deformarea
+                const vw = videoEl.videoWidth || 800;
+                const vh = videoEl.videoHeight || 600;
+                const videoRatio = vw / vh;
+                const targetRatio = targetW / targetH;
+
+                let sx = 0, sy = 0, sWidth = vw, sHeight = vh;
+                if (videoRatio > targetRatio) {
+                    sWidth = vh * targetRatio;
+                    sx = (vw - sWidth) / 2;
+                } else {
+                    sHeight = vw / targetRatio;
+                    sy = (vh - sHeight) / 2;
+                }
+                ctx.drawImage(videoEl, sx, sy, sWidth, sHeight, 0, 0, targetW, targetH);
+            }
+            ctx.restore();
+
+            // Resetăm filtrul pentru a desena stickerele în culori naturale
+            ctx.filter = 'none';
+            const sticker = STICKERS.find(s => s.id === state.activeSticker);
+            if (sticker && sticker.id !== 'none') {
+                ctx.font = '76px sans-serif';
+                ctx.textBaseline = 'top';
+                if (sticker.topLeft) {
+                    ctx.textAlign = 'left';
+                    ctx.fillText(sticker.topLeft, 28, 24);
+                }
+                if (sticker.topRight) {
+                    ctx.textAlign = 'right';
+                    ctx.fillText(sticker.topRight, targetW - 28, 24);
+                }
+            }
+
+            return frameCanvas;
+        }
+
+        /**
+         * Declanșează animația vizuală de blitz + sunet
+         */
+        function triggerFlash() {
+            playSound('shutter');
+            flashOverlay.classList.remove('animate-flash');
+            void flashOverlay.offsetWidth; // Forțăm reflow pentru a reporni animația
+            flashOverlay.classList.add('animate-flash');
+        }
+
+        /**
+         * Rulează numărătoarea inversă vizuală
+         */
+        function runCountdown(seconds) {
+            return new Promise(resolve => {
+                if (seconds <= 0) {
+                    resolve();
+                    return;
+                }
+
+                let remaining = seconds;
+                countdownOverlay.classList.remove('hidden');
+
+                function tick() {
+                    countdownNumber.textContent = remaining;
+                    countdownNumber.classList.remove('animate-count');
+                    void countdownNumber.offsetWidth;
+                    countdownNumber.classList.add('animate-count');
+                    playSound('beep');
+
+                    if (remaining <= 1) {
+                        setTimeout(() => {
+                            countdownOverlay.classList.add('hidden');
+                            resolve();
+                        }, 850);
+                    } else {
+                        remaining--;
+                        setTimeout(tick, 950);
+                    }
+                }
+
+                tick();
+            });
+        }
+
+        /**
+         * Flux complet de fotografiere (1 poză sau Bandă 3 / 4 poze consecutive)
+         */
+        async function startPhotoSession() {
+            if (state.isCapturing) return;
+            state.isCapturing = true;
+            state.capturedShots = [];
+
+            const captureBtn = document.getElementById('captureBtn');
+            captureBtn.classList.add('opacity-50', 'pointer-events-none');
+
+            const totalShots = state.layoutCount;
+            document.getElementById('totalShotNum').textContent = totalShots;
+
+            for (let i = 0; i < totalShots; i++) {
+                if (totalShots > 1) {
+                    burstProgressBadge.classList.remove('hidden');
+                    document.getElementById('currentShotNum').textContent = i + 1;
+                }
+
+                // Pentru pozele 2, 3, 4 din bandă folosim un timer scurt (minim 2s) ca utilizatorul să schimbe poza
+                const waitTime = i === 0 ? state.timerSeconds : Math.max(2, Math.min(state.timerSeconds, 3));
+                await runCountdown(waitTime);
+
+                triggerFlash();
+                const shotCanvas = captureSingleFrame();
+                state.capturedShots.push(shotCanvas);
+
+                // Actualizăm previzualizarea imediat după fiecare cadru
+                renderPhotoboothStrip();
+
+                if (i < totalShots - 1) {
+                    await new Promise(r => setTimeout(r, 550));
+                }
+            }
+
+            burstProgressBadge.classList.add('hidden');
+            state.isCapturing = false;
+            captureBtn.classList.remove('opacity-50', 'pointer-events-none');
+
+            // Activăm butoanele de descărcare și refacere
+            document.getElementById('downloadBtn').disabled = false;
+            document.getElementById('retakeBtn').disabled = false;
+            document.getElementById('statusTag').textContent = 'Gata de descărcare!';
+            document.getElementById('statusTag').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+
+            // Salvăm banda finală în galeria sesiunii
+            saveToSessionGallery();
+            showToast('Super! Poza ta este gata de descărcat.', '🎉');
+        }
+
+        /**
+         * Compune și desenează banda finală Photobooth pe `outputCanvas`
+         */
+        function renderPhotoboothStrip() {
+            const theme = FRAME_THEMES[state.frameTheme] || FRAME_THEMES.white;
+            const count = state.layoutCount;
+
+            const photoW = 640;
+            const photoH = 480;
+            const padding = 36;
+            const gap = 24;
+            const footerH = 115;
+
+            const canvasW = photoW + padding * 2;
+            const canvasH = padding + (photoH * count) + (gap * (count - 1)) + footerH;
+
+            outputCanvas.width = canvasW;
+            outputCanvas.height = canvasH;
+
+            // 1. Fundal ramă
+            outputCtx.fillStyle = theme.bg;
+            outputCtx.fillRect(0, 0, canvasW, canvasH);
+
+            // Bordură subtilă exterioară
+            outputCtx.strokeStyle = theme.border;
+            outputCtx.lineWidth = 4;
+            outputCtx.strokeRect(2, 2, canvasW - 4, canvasH - 4);
+
+            if (state.frameTheme === 'wedding') {
+                outputCtx.lineWidth = 3;
+                outputCtx.strokeRect(14, 14, canvasW - 28, canvasH - 28);
+            }
+
+            // 2. Desenăm fiecare slot foto (sau placeholder elegant dacă nu e pozat încă)
+            for (let i = 0; i < count; i++) {
+                const x = padding;
+                const y = padding + i * (photoH + gap);
+
+                if (state.capturedShots[i]) {
+                    outputCtx.drawImage(state.capturedShots[i], x, y, photoW, photoH);
+                } else {
+                    // Slot gol de previzualizare
+                    outputCtx.fillStyle = state.frameTheme === 'black' ? '#1f1f23' : 'rgba(0,0,0,0.06)';
+                    outputCtx.fillRect(x, y, photoW, photoH);
+
+                    outputCtx.fillStyle = theme.subtext;
+                    outputCtx.font = '600 24px "Plus Jakarta Sans", sans-serif';
+                    outputCtx.textAlign = 'center';
+                    outputCtx.textBaseline = 'middle';
+                    outputCtx.fillText(`Cadru #${i + 1}`, x + photoW / 2, y + photoH / 2);
+                }
+            }
+
+            // 3. Zona de text jos (Caption + Dată)
+            const footerCenterY = padding + (photoH * count) + (gap * (count - 1)) + (footerH / 2);
+            const caption = state.captionText.trim() || 'Photobooth Studio';
+
+            outputCtx.fillStyle = theme.text;
+            outputCtx.font = '700 42px "Caveat", cursive';
+            outputCtx.textAlign = 'center';
+            outputCtx.textBaseline = 'middle';
+
+            if (state.includeDate) {
+                outputCtx.fillText(caption, canvasW / 2, footerCenterY - 14);
+
+                const today = new Date().toLocaleDateString('ro-RO', {
+                    day: '2-digit',
+                    month: 'long',
+                    year: 'numeric'
+                });
+                outputCtx.fillStyle = theme.subtext;
+                outputCtx.font = '600 18px "Plus Jakarta Sans", sans-serif';
+                outputCtx.fillText(today, canvasW / 2, footerCenterY + 24);
+            } else {
+                outputCtx.fillText(caption, canvasW / 2, footerCenterY);
+            }
+        }
+
+        /**
+         * Salvează poza curentă în galeria sesiunii
+         */
+        function saveToSessionGallery() {
+            if (state.capturedShots.length === 0) return;
+            try {
+                const dataUrl = outputCanvas.toDataURL('image/png');
+                state.sessionGallery.unshift({
+                    id: Date.now(),
+                    url: dataUrl,
+                    time: new Date().toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })
+                });
+                document.getElementById('galleryCountBadge').textContent = state.sessionGallery.length;
+                renderGalleryGrid();
+            } catch (e) {
+                console.warn('Nu s-a putut salva în galerie:', e);
+            }
+        }
+
+        /**
+         * Randează pozele din modalul Galerie
+         */
+        function renderGalleryGrid() {
+            const grid = document.getElementById('galleryGrid');
+            if (state.sessionGallery.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-12 text-center text-zinc-500">
+                        <p class="text-sm font-medium">Nu ai făcut încă nicio poză în această sesiune.</p>
+                        <p class="text-xs mt-1">Apasă pe butonul roz din centru pentru a începe!</p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = state.sessionGallery.map((item, idx) => `
+                <div class="bg-zinc-950 border border-zinc-800 rounded-2xl p-2.5 flex flex-col gap-2">
+                    <div class="aspect-[3/4] bg-zinc-900 rounded-xl overflow-hidden flex items-center justify-center">
+                        <img src="${item.url}" alt="Poză sesiune ${idx + 1}" class="max-h-full max-w-full object-contain">
+                    </div>
+                    <div class="flex items-center justify-between px-1">
+                        <span class="text-[11px] text-zinc-400 font-medium">Ora ${item.time}</span>
+                        <a href="${item.url}" download="photobooth-${item.id}.png" class="px-2.5 py-1 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-bold transition">
+                            Descarcă
+                        </a>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * Inițializare elemente UI dinamice și ascultători de evenimente
+         */
+        function setupUI() {
+            // 1. Generare butoane filtre
+            const filtersContainer = document.getElementById('filtersContainer');
+            filtersContainer.innerHTML = FILTERS.map(f => `
+                <button data-filter="${f.id}" class="filter-pill shrink-0 px-3.5 py-2 rounded-2xl border text-xs font-bold flex items-center gap-1.5 transition active:scale-95 ${
+                    f.id === state.activeFilter
+                        ? 'bg-pink-600 text-white border-pink-400 shadow-lg shadow-pink-600/25'
+                        : 'bg-zinc-800/80 text-zinc-300 border-zinc-700/60 hover:bg-zinc-700/70'
+                }">
+                    <span>${f.badge}</span>
+                    <span>${f.name}</span>
+                </button>
+            `).join('');
+
+            filtersContainer.addEventListener('click', e => {
+                const btn = e.target.closest('.filter-pill');
+                if (btn) applyFilter(btn.dataset.filter);
+            });
+
+            // 2. Generare butoane stickere
+            const stickersContainer = document.getElementById('stickersContainer');
+            stickersContainer.innerHTML = STICKERS.map(s => `
+                <button data-sticker="${s.id}" class="sticker-pill shrink-0 px-3 py-2 rounded-2xl border text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 ${
+                    s.id === state.activeSticker
+                        ? 'bg-pink-600/25 border-pink-500 text-white'
+                        : 'bg-zinc-950/70 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                }">
+                    <span>${s.topLeft || '🚫'}</span>
+                    <span>${s.label}</span>
+                </button>
+            `).join('');
+
+            stickersContainer.addEventListener('click', e => {
+                const btn = e.target.closest('.sticker-pill');
+                if (btn) applySticker(btn.dataset.sticker);
+            });
+
+            // 3. Selector Timer
+            document.querySelectorAll('.timer-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.timerSeconds = parseInt(btn.dataset.timer, 10);
+                    document.querySelectorAll('.timer-btn').forEach(b => {
+                        b.classList.remove('bg-pink-600', 'text-white', 'shadow');
+                        b.classList.add('bg-zinc-800', 'text-zinc-300');
+                    });
+                    btn.classList.remove('bg-zinc-800', 'text-zinc-300');
+                    btn.classList.add('bg-pink-600', 'text-white', 'shadow');
+                });
+            });
+
+            // 4. Selector Layout (1 Poză / Bandă 3 / Bandă 4)
+            document.querySelectorAll('.layout-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (state.isCapturing) return;
+                    state.layoutCount = parseInt(btn.dataset.layout, 10);
+                    state.capturedShots = [];
+                    document.getElementById('downloadBtn').disabled = true;
+                    document.getElementById('retakeBtn').disabled = true;
+                    document.getElementById('statusTag').textContent = 'Gata de poză';
+                    document.getElementById('statusTag').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400';
+
+                    document.querySelectorAll('.layout-btn').forEach(b => {
+                        b.classList.remove('bg-pink-600', 'text-white', 'shadow');
+                        b.classList.add('bg-zinc-800', 'text-zinc-300');
+                    });
+                    btn.classList.remove('bg-zinc-800', 'text-zinc-300');
+                    btn.classList.add('bg-pink-600', 'text-white', 'shadow');
+
+                    renderPhotoboothStrip();
+                });
+            });
+
+            // 5. Selector Culoare Ramă
+            document.querySelectorAll('.frame-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.frameTheme = btn.dataset.frame;
+                    document.querySelectorAll('.frame-btn').forEach(b => {
+                        b.classList.remove('border-pink-500', 'bg-zinc-800/70');
+                        b.classList.add('border-zinc-800', 'bg-zinc-950/60');
+                    });
+                    btn.classList.remove('border-zinc-800', 'bg-zinc-950/60');
+                    btn.classList.add('border-pink-500', 'bg-zinc-800/70');
+                    renderPhotoboothStrip();
+                });
+            });
+
+            // 6. Text personalizat & Dată
+            document.getElementById('captionInput').addEventListener('input', e => {
+                state.captionText = e.target.value;
+                renderPhotoboothStrip();
+            });
+
+            document.getElementById('showDateCheckbox').addEventListener('change', e => {
+                state.includeDate = e.target.checked;
+                renderPhotoboothStrip();
+            });
+
+            // 7. Controale Cameră (Oglindire & Schimbare cameră față/spate)
+            document.getElementById('mirrorBtn').addEventListener('click', () => {
+                state.isMirrored = !state.isMirrored;
+                updateMirrorState();
+                showToast(state.isMirrored ? 'Oglindire activată' : 'Oglindire dezactivată', '🪞');
+            });
+
+            document.getElementById('switchCameraBtn').addEventListener('click', () => {
+                if (state.isDemoMode) {
+                    showToast('Ești în Modul Demo (nu există cameră secundară)', 'ℹ️');
+                    return;
+                }
+                state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+                initCamera();
+                showToast(state.facingMode === 'user' ? 'Cameră frontală' : 'Cameră principală (spate)', '🔄');
+            });
+
+            // 8. Declanșare Captură, Refacere și Descărcare PNG
+            document.getElementById('captureBtn').addEventListener('click', startPhotoSession);
+
+            document.getElementById('retakeBtn').addEventListener('click', () => {
+                if (state.isCapturing) return;
+                state.capturedShots = [];
+                document.getElementById('downloadBtn').disabled = true;
+                document.getElementById('retakeBtn').disabled = true;
+                document.getElementById('statusTag').textContent = 'Gata de poză';
+                document.getElementById('statusTag').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-800 text-zinc-400';
+                renderPhotoboothStrip();
+                showToast('Poți face o nouă serie de poze!', '📸');
+            });
+
+            document.getElementById('downloadBtn').addEventListener('click', () => {
+                if (state.capturedShots.length === 0) return;
+                if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare) {
+                    outputCanvas.toBlob(blob => {
+                        const file = new File([blob], 'photobooth.png', { type: 'image/png' });
+                        navigator.share({ files: [file] }).catch(() => {});
+                    }, 'image/png');
+                    return;
+                }
+                const link = document.createElement('a');
+                const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+                link.download = `photobooth-${timestamp}.png`;
+                link.href = outputCanvas.toDataURL('image/png');
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('Poza a fost descărcată în dispozitiv!', '⬇️');
+            });
+
+            // 9. Sunet & Galerie Modal
+            document.getElementById('soundToggleBtn').addEventListener('click', () => {
+                state.soundEnabled = !state.soundEnabled;
+                document.getElementById('soundOnIcon').classList.toggle('hidden', !state.soundEnabled);
+                document.getElementById('soundOffIcon').classList.toggle('hidden', state.soundEnabled);
+                showToast(state.soundEnabled ? 'Sunet activat' : 'Sunet dezactivat', state.soundEnabled ? '🔊' : '🔇');
+            });
+
+            document.getElementById('openGalleryBtn').addEventListener('click', () => {
+                renderGalleryGrid();
+                document.getElementById('galleryModal').classList.remove('hidden');
+            });
+
+            document.getElementById('closeGalleryBtn').addEventListener('click', () => {
+                document.getElementById('galleryModal').classList.add('hidden');
+            });
+
+            document.getElementById('retryCameraBtn').addEventListener('click', initCamera);
+            document.getElementById('enableDemoBtn').addEventListener('click', () => {
+                permissionPrompt.classList.add('hidden');
+            });
+        }
+
+        // Pornire aplicație la încărcarea ferestrei
+        window.onload = function () {
+            setupUI();
+            renderPhotoboothStrip();
+            initCamera();
+        };
+    </script>
+    <script>
+        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+        // Ține ecranul aprins cât timp aplicația e deschisă
+        let wakeLock = null;
+        async function keepAwake() {
+            if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+            if (wakeLock && !wakeLock.released) return;
+            try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+        }
+        keepAwake();
+        document.addEventListener('visibilitychange', keepAwake);
+        document.addEventListener('click', keepAwake);
+    </script>
+    <div id="doneScreen" class="hidden fixed inset-0 z-40 bg-black/95 flex flex-col items-center gap-3 p-4">
+        <button id="doneClose" class="self-end px-4 py-2 rounded-xl bg-zinc-800 text-zinc-200 text-sm font-semibold">Închide</button>
+        <img id="donePreview" alt="Pozele tale" class="flex-1 min-h-0 w-full object-contain">
+        <div class="w-full max-w-md grid grid-cols-2 gap-3">
+            <button id="doneRetake" class="py-5 rounded-2xl bg-zinc-800 text-white font-extrabold text-base">📸 Poze din nou</button>
+            <button id="donePrint" class="py-5 rounded-2xl bg-pink-600 text-white font-extrabold text-base">🖨️ Printează</button>
+        </div>
+    </div>
+    <script>
+        // Opțiunea Nuntă: ramă, stickere și text; alegerea și textul rămân salvate
+        window.addEventListener('load', () => {
+            const input = document.getElementById('captionInput');
+            const weddingBtn = document.querySelector('[data-frame="wedding"]');
+            const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+            const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const setCaption = t => { input.value = t; input.dispatchEvent(new Event('input')); };
+
+            document.querySelectorAll('.frame-btn').forEach(b =>
+                b.addEventListener('click', () => save('frame', b.dataset.frame)));
+            input.addEventListener('input', () => save('caption', input.value));
+            weddingBtn.addEventListener('click', () => {
+                applySticker('wedding');
+                if (input.value === 'Petrecere 2026 ✨') setCaption('Nunta noastră 💍');
+            });
+
+            const caption = load('caption');
+            if (caption !== null) setCaption(caption);
+            const frame = load('frame');
+            const btn = frame && document.querySelector(`[data-frame="${frame}"]`);
+            if (btn) btn.click();
+        });
+    </script>
+    <div id="printArea"><img id="printImage" alt=""></div>
+    <script>
+        const printBtn = document.getElementById('printBtn');
+        const dlBtn = document.getElementById('downloadBtn');
+        // Butonul de print se activează odată cu cel de descărcare
+        new MutationObserver(() => printBtn.disabled = dlBtn.disabled)
+            .observe(dlBtn, { attributes: true, attributeFilter: ['disabled'] });
+
+        // Foaie 10x15 cm: benzile se printează în două exemplare, de tăiat la mijloc
+        function buildSheet() {
+            const sheet = document.createElement('canvas');
+            sheet.width = 1200;
+            sheet.height = 1800;
+            const ctx = sheet.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, 1200, 1800);
+            const copies = state.layoutCount > 1 ? 2 : 1;
+            const slotW = 1200 / copies;
+            const k = Math.min((slotW - 40) / outputCanvas.width, 1720 / outputCanvas.height);
+            const w = outputCanvas.width * k, h = outputCanvas.height * k;
+            for (let i = 0; i < copies; i++) {
+                ctx.drawImage(outputCanvas, i * slotW + (slotW - w) / 2, (1800 - h) / 2, w, h);
+            }
+            return sheet.toDataURL('image/jpeg', 0.95);
+        }
+
+        // Ecran cu butoane mari, imediat după ce s-au făcut pozele
+        const doneScreen = document.getElementById('doneScreen');
+        new MutationObserver(() => {
+            if (!dlBtn.disabled) document.getElementById('donePreview').src = outputCanvas.toDataURL('image/png');
+            doneScreen.classList.toggle('hidden', dlBtn.disabled);
+        }).observe(dlBtn, { attributes: true, attributeFilter: ['disabled'] });
+        document.getElementById('doneClose').onclick = () => doneScreen.classList.add('hidden');
+        document.getElementById('donePrint').onclick = () => printBtn.click();
+        document.getElementById('doneRetake').onclick = () => {
+            document.getElementById('retakeBtn').click();
+            window.scrollTo(0, 0);
+        };
+
+        printBtn.addEventListener('click', async () => {
+            const img = document.getElementById('printImage');
+            img.src = buildSheet();
+            await img.decode().catch(() => {});
+            window.print();
+        });
+    </script>
+</body>
+</html>
