@@ -1284,6 +1284,21 @@
                 }
             });
 
+            // Mic buton discret în colț, vizibil doar în modul invitați
+            const lock = document.createElement('button');
+            lock.id = 'exitGuestBtn';
+            lock.setAttribute('aria-label', 'Ieșire mod invitați');
+            lock.style.cssText = 'position:fixed;right:10px;bottom:10px;width:34px;height:34px;border-radius:50%;' +
+                'display:none;align-items:center;justify-content:center;z-index:30;opacity:.28;' +
+                'background:rgba(24,24,27,.6);border:1px solid rgba(255,255,255,.18);color:#fff;';
+            lock.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+            document.body.appendChild(lock);
+            new MutationObserver(() => {
+                lock.style.display = document.body.classList.contains('guest') ? 'flex' : 'none';
+            }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+            lock.style.display = document.body.classList.contains('guest') ? 'flex' : 'none';
+            lock.onclick = () => askPin('Scrie PIN-ul', p => p === load('pin') ? (setGuest(false), true) : false);
+
             // Deblocare de urgență: deschide adresa aplicației cu #admin la final, în Chrome
             if (location.hash === '#admin') { setGuest(false); save('pin', ''); history.replaceState(null, '', location.pathname); }
             if (load('guest') === '1') setGuest(true);
