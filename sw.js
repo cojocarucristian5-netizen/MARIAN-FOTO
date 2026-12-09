@@ -1,4 +1,4 @@
-const CACHE = 'photobooth-v10';
+const CACHE = 'photobooth-v11';
 const LOCAL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 const EXTERNAL = [
   'https://cdn.tailwindcss.com',

@@ -1206,7 +1206,7 @@
         });
     </script>
     <script>
-        // Mod invitați: rămân doar camera și declanșatorul. Ieșire: ții apăsat 3 secunde pe titlu.
+        // Mod invitați: rămân doar camera și declanșatorul. 
         window.addEventListener('load', () => {
             const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
             const load = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
@@ -1232,13 +1232,60 @@
                 save('guest', on ? '1' : '0');
                 window.scrollTo(0, 0);
             };
-            document.getElementById('guestBtn').onclick = () => setGuest(true);
+
+            // Ecran PIN (folosit la pornirea și la ieșirea din modul invitați)
+            const pin = document.createElement('div');
+            pin.className = 'hidden fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center gap-4 p-6';
+            pin.innerHTML = '<p id="pinText" class="text-white text-lg font-bold text-center"></p>' +
+                '<input id="pinInput" type="password" inputmode="numeric" maxlength="4" autocomplete="off" ' +
+                'class="w-40 text-center text-3xl tracking-widest rounded-2xl bg-zinc-900 border border-zinc-600 text-white p-3">' +
+                '<p id="pinErr" class="text-red-400 text-sm h-5"></p>' +
+                '<div class="flex gap-3"><button id="pinCancel" class="px-5 py-3 rounded-2xl bg-zinc-800 text-white font-bold">Anulează</button>' +
+                '<button id="pinOk" class="px-5 py-3 rounded-2xl bg-pink-600 text-white font-bold">OK</button></div>';
+            document.body.appendChild(pin);
+            const pinInput = pin.querySelector('#pinInput');
+            let pinAction = null;
+            const askPin = (text, action) => {
+                pin.querySelector('#pinText').textContent = text;
+                pin.querySelector('#pinErr').textContent = '';
+                pinInput.value = '';
+                pinAction = action;
+                pin.classList.remove('hidden');
+                pinInput.focus();
+            };
+            const closePin = () => { pin.classList.add('hidden'); pinAction = null; };
+            pin.querySelector('#pinCancel').onclick = closePin;
+            pin.querySelector('#pinOk').onclick = () => {
+                if (!/^\d{4}$/.test(pinInput.value)) {
+                    pin.querySelector('#pinErr').textContent = 'Scrie 4 cifre';
+                    return;
+                }
+                if (pinAction(pinInput.value) !== false) closePin();
+                else pin.querySelector('#pinErr').textContent = 'PIN greșit';
+            };
+
+            // Pornire: la prima folosire îți alegi un PIN din 4 cifre
+            document.getElementById('guestBtn').onclick = () => {
+                if (load('pin')) { setGuest(true); return; }
+                askPin('Alege un PIN din 4 cifre pentru a ieși din modul invitați', p => { save('pin', p); setGuest(true); });
+            };
+
+            // Ieșire: 5 atingeri rapide pe titlu, apoi PIN-ul
             const title = document.querySelector('h1');
-            let hold;
-            title.addEventListener('pointerdown', () => hold = setTimeout(() => setGuest(false), 3000));
-            ['pointerup', 'pointerleave', 'pointercancel'].forEach(n =>
-                title.addEventListener(n, () => clearTimeout(hold)));
-            title.addEventListener('contextmenu', e => e.preventDefault());
+            let taps = 0, tapTimer;
+            title.addEventListener('click', () => {
+                if (!document.body.classList.contains('guest')) return;
+                taps++;
+                clearTimeout(tapTimer);
+                tapTimer = setTimeout(() => taps = 0, 2500);
+                if (taps >= 5) {
+                    taps = 0;
+                    askPin('Scrie PIN-ul', p => p === load('pin') ? (setGuest(false), true) : false);
+                }
+            });
+
+            // Deblocare de urgență: deschide adresa aplicației cu #admin la final, în Chrome
+            if (location.hash === '#admin') { setGuest(false); save('pin', ''); history.replaceState(null, '', location.pathname); }
             if (load('guest') === '1') setGuest(true);
         });
     </script>
