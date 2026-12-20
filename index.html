@@ -103,12 +103,16 @@
         body.guest header { display: none !important; }
         body.guest #cameraSection > div:first-child { width: min(100%, calc((100dvh - 128px) * var(--ar))) !important; }
         @media (orientation: landscape) {
-            body.guest main { padding: 8px 12px; }
-            body.guest #cameraSection { flex-direction: row; gap: 14px; }
+            body.guest main { padding: 0; }
+            body.guest #cameraSection { flex-direction: row; gap: 0; justify-content: center; }
             body.guest #cameraSection > div:first-child {
-                width: min(calc(100% - 120px), calc((100dvh - 16px) * var(--ar))) !important;
+                width: min(calc(100% - 200px), calc((100dvh - 16px) * var(--ar))) !important;
             }
-            body.guest #cameraSection > div:not(:first-child):has(#captureBtn) { width: 100px; flex: none; }
+            /* Butonul de poză lipit de marginea din dreapta, la mijlocul înălțimii */
+            body.guest #cameraSection > div:not(:first-child):has(#captureBtn) {
+                position: fixed; right: max(18px, env(safe-area-inset-right)); top: 50%;
+                transform: translateY(-50%); width: auto; flex: none; z-index: 20;
+            }
         }
         h1 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         @media print {
