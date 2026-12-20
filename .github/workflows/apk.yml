@@ -61,10 +61,14 @@ jobs:
 
           import android.graphics.Bitmap;
           import android.graphics.BitmapFactory;
+          import android.os.Build;
           import android.os.Bundle;
           import android.util.Base64;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
           import androidx.print.PrintHelper;
           import com.getcapacitor.BridgeActivity;
 
@@ -73,6 +77,16 @@ jobs:
               public void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  // Ecran complet: fără bara de stare și bara de navigare (apar la tragere de la margine)
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      getWindow().getAttributes().layoutInDisplayCutoutMode =
+                          WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  }
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat bars =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  bars.hide(WindowInsetsCompat.Type.systemBars());
+                  bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
                   getBridge().getWebView().addJavascriptInterface(new PrintBridge(), "AndroidPrint");
               }
 
@@ -98,14 +112,17 @@ jobs:
       - name: Iconița aplicației
         continue-on-error: true
         run: |
-          R=android/app/src/main/res
-          rm -rf $R/mipmap-anydpi-v26
-          for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-            d=${p%%:*}; s=${p##*:}
-            for n in ic_launcher ic_launcher_round ic_launcher_foreground; do
-              convert icon-512.png -resize ${s}x${s} $R/mipmap-$d/$n.png
-            done
-          done
+          pip install pillow
+          python3 - <<'PY'
+          import os
+          from PIL import Image
+          R = 'android/app/src/main/res'
+          os.system(f'rm -rf {R}/mipmap-anydpi-v26')
+          src = Image.open('icon-512.png').convert('RGBA')
+          for d, s in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
+              for n in ('ic_launcher', 'ic_launcher_round', 'ic_launcher_foreground'):
+                  src.resize((s, s), Image.LANCZOS).save(f'{R}/mipmap-{d}/{n}.png')
+          PY
 
       - name: Construiește APK
         working-directory: android
@@ -119,3 +136,4 @@ jobs:
           gh release create "apk-${{ github.run_number }}" photobooth.apk \
             --title "Photobooth APK #${{ github.run_number }}" \
             --notes "Descarcă fișierul photobooth.apk de mai jos."
+
