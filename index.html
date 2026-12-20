@@ -87,6 +87,19 @@
         body.guest main { display: flex; flex-direction: column; justify-content: center; }
         body.guest #cameraSection { width: 100%; max-width: 48rem; margin: 0 auto; }
         body.guest div:has(> #captureBtn) { justify-content: center; }
+        /* Mod invitați: camera + declanșatorul încap pe un singur ecran, în orice orientare */
+        html:has(body.guest), body.guest { height: 100dvh; overflow: hidden; }
+        body.guest main { padding: 6px 10px; height: 100dvh; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        body.guest #cameraSection { width: 100%; max-width: none; margin: 0; gap: 8px; align-items: center; justify-content: center; }
+        body.guest #cameraSection > div:first-child {
+            --ar: 1.3333;
+            width: min(100%, calc((100dvh - 150px) * var(--ar))) !important;
+            height: auto !important;
+            aspect-ratio: var(--ar) !important;
+        }
+        body.guest #cameraSection > div:not(:first-child):has(#captureBtn) { padding: 0 !important; justify-content: center !important; }
+        body.guest #cameraSection > div:not(:first-child):has(#captureBtn),
+        body.guest div:has(> #captureBtn) { padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
         h1 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         @media print {
             @page { size: 100mm 148mm; margin: 0; }
@@ -853,6 +866,7 @@
             const photoW = wide ? 828 : 640;
             const photoH = wide ? 449 : 480;
             videoEl.parentElement.style.aspectRatio = wide ? '828 / 449' : '';
+            videoEl.parentElement.style.setProperty('--ar', wide ? (828 / 449) : (4 / 3));
             const padding = 36;
             const gap = 24;
             const footerH = 115;
