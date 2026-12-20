@@ -100,6 +100,16 @@
         body.guest #cameraSection > div:not(:first-child):has(#captureBtn) { padding: 0 !important; justify-content: center !important; }
         body.guest #cameraSection > div:not(:first-child):has(#captureBtn),
         body.guest div:has(> #captureBtn) { padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+        body.guest header { display: none !important; }
+        body.guest #cameraSection > div:first-child { width: min(100%, calc((100dvh - 128px) * var(--ar))) !important; }
+        @media (orientation: landscape) {
+            body.guest main { padding: 8px 12px; }
+            body.guest #cameraSection { flex-direction: row; gap: 14px; }
+            body.guest #cameraSection > div:first-child {
+                width: min(calc(100% - 120px), calc((100dvh - 16px) * var(--ar))) !important;
+            }
+            body.guest #cameraSection > div:not(:first-child):has(#captureBtn) { width: 100px; flex: none; }
+        }
         h1 { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
         @media print {
             @page { size: 100mm 148mm; margin: 0; }
