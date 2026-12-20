@@ -1,0 +1,121 @@
+name: Construiește APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'sw.js'
+      - 'manifest.json'
+      - '*.png'
+      - '.github/workflows/apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Pregătește aplicația web
+        run: |
+          mkdir www
+          cp index.html manifest.json sw.js *.png www/
+          # Descarcă bibliotecile din index.html, ca aplicația să meargă și fără internet
+          curl -fsSL https://cdn.tailwindcss.com -o www/tailwind.js || true
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js -o www/tone.js || true
+          if [ "$(stat -c%s www/tailwind.js 2>/dev/null || echo 0)" -gt 10000 ]; then
+            sed -i 's#https://cdn.tailwindcss.com#tailwind.js#' www/index.html
+          fi
+          if [ "$(stat -c%s www/tone.js 2>/dev/null || echo 0)" -gt 10000 ]; then
+            sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js#tone.js#' www/index.html
+          fi
+
+      - name: Creează proiectul Android
+        run: |
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          echo '{"appId":"com.cristian.photobooth","appName":"Photobooth Studio","webDir":"www"}' > capacitor.config.json
+          npx cap add android
+          npx cap sync android
+
+      - name: Cameră, print și ecran aprins
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>#' $M
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.print:print:1.0.0"/' android/app/build.gradle
+          cat > android/app/src/main/java/com/cristian/photobooth/MainActivity.java <<'JAVA'
+          package com.cristian.photobooth;
+
+          import android.graphics.Bitmap;
+          import android.graphics.BitmapFactory;
+          import android.os.Bundle;
+          import android.util.Base64;
+          import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
+          import androidx.print.PrintHelper;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  getBridge().getWebView().addJavascriptInterface(new PrintBridge(), "AndroidPrint");
+              }
+
+              private class PrintBridge {
+                  @JavascriptInterface
+                  public void printImage(String dataUrl) {
+                      try {
+                          String b64 = dataUrl.substring(dataUrl.indexOf(',') + 1);
+                          byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                          final Bitmap bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                          runOnUiThread(() -> {
+                              PrintHelper helper = new PrintHelper(MainActivity.this);
+                              helper.setScaleMode(PrintHelper.SCALE_MODE_FIT);
+                              helper.printBitmap("Photobooth", bmp);
+                          });
+                      } catch (Exception e) {
+                      }
+                  }
+              }
+          }
+          JAVA
+
+      - name: Iconița aplicației
+        continue-on-error: true
+        run: |
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=${p%%:*}; s=${p##*:}
+            for n in ic_launcher ic_launcher_round ic_launcher_foreground; do
+              convert icon-512.png -resize ${s}x${s} $R/mipmap-$d/$n.png
+            done
+          done
+
+      - name: Construiește APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Publică în Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk photobooth.apk
+          gh release create "apk-${{ github.run_number }}" photobooth.apk \
+            --title "Photobooth APK #${{ github.run_number }}" \
+            --notes "Descarcă fișierul photobooth.apk de mai jos."
