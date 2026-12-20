@@ -1376,7 +1376,10 @@
 
         printBtn.addEventListener('click', async () => {
             const img = document.getElementById('printImage');
-            img.src = buildSheet();
+            const sheetUrl = buildSheet();
+            // În aplicația Android (.apk) printarea se face prin meniul nativ
+            if (window.AndroidPrint) { window.AndroidPrint.printImage(sheetUrl); return; }
+            img.src = sheetUrl;
             await img.decode().catch(() => {});
             window.print();
         });
